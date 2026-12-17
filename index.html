@@ -201,7 +201,6 @@ details summary{cursor:pointer;font-weight:600}
       <label class="f">교사 비밀번호 (학생 화면에서 나올 때)<input id="pinSet" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="비워 두면 묻지 않음"></label>
     </div>
     <label class="chk" style="margin-top:12px;background:transparent;padding:0;font-weight:500"><input type="checkbox" id="hideFlags" checked> 학생이 보는 답안지에서 "※확인 필요" 표시 가리기</label>
-    <label class="chk" style="margin-top:6px;background:transparent;padding:0;font-weight:500"><input type="checkbox" id="askOpinion" checked> 학생이 점수에 대한 의견(이의)을 적을 수 있게 하기</label>
     <div class="row" style="margin-top:14px"><button class="ghost" id="btnWipe" style="color:var(--seal);border-color:var(--seal)">이 기기에서 지우기</button></div>
   </div>
 </main>
@@ -229,10 +228,6 @@ details summary{cursor:pointer;font-weight:600}
     <div class="ktop"><h1 id="sgWho"></h1><button class="ghost" id="sgCancel">취소</button></div>
     <p class="muted" style="margin-top:-6px">영역마다 점수를 확인하고 "확인했어요"에 표시하세요. 서술형은 채점된 답안지를 먼저 열어 봐야 표시할 수 있어요.</p>
     <div id="sgAreas"></div>
-    <div class="area" id="opBox">
-      <h3>점수에 궁금한 점이나 이의가 있으면 적어 주세요 <span class="muted small">(선택)</span></h3>
-      <textarea id="sgOpinion" maxlength="300" placeholder="없으면 비워 두세요" style="margin-top:8px"></textarea>
-    </div>
     <div class="area">
       <h3 style="margin-bottom:10px">모두 확인했으면 아래에 서명하세요</h3>
       <div class="padwrap" id="padWrap"><canvas id="pad"></canvas><div class="base"></div><div class="hint" id="padHint">여기에 서명</div></div>
@@ -459,7 +454,7 @@ async function attachPdf(a,file){
 /* ---------- 교사 화면 ---------- */
 function showTeacher(){show('#scrTeacher');renderTeacher()}
 function renderTeacher(){
-  $('#tTitle').value=S.title;$('#pinSet').value=S.pin||'';$('#hideFlags').checked=S.hideFlags!==false;$('#askOpinion').checked=S.askOpinion!==false;
+  $('#tTitle').value=S.title;$('#pinSet').value=S.pin||'';$('#hideFlags').checked=S.hideFlags!==false;
   $('#gsUrl').value=S.gsUrl||$('#gsUrl').value;
   $('#srcInfo').textContent=S.src?'불러온 곳: '+S.src:'';
   const has=S.areas.length>0;['#areasCard','#statusCard','#exportCard'].forEach(s=>$(s).hidden=!has);
@@ -496,13 +491,12 @@ $('#areasBox').addEventListener('click',e=>{const b=e.target.closest('[data-prev
 $('#tTitle').onchange=e=>{S.title=e.target.value.trim()||S.title;save()};
 $('#pinSet').onchange=e=>{S.pin=e.target.value.trim();save()};
 $('#hideFlags').onchange=e=>{S.hideFlags=e.target.checked;save()};
-$('#askOpinion').onchange=e=>{S.askOpinion=e.target.checked;save()};
 
 function renderStatus(){
   const vis=S.areas;const n=S.students.length,d=S.students.filter(s=>S.sigs[s.no]).length;
   $('#sigCount').textContent=`서명 ${d} / ${n}명`;$('#sigBar').style.width=(n?d/n*100:0)+'%';
-  $('#stHead').innerHTML=`<tr><th>번호</th><th>이름</th>${vis.map(a=>`<th class="num">${esc(a.name)}</th>`).join('')}<th>서명</th><th>일시</th><th>의견</th><th></th></tr>`;
-  $('#stBody').innerHTML=S.students.map(s=>{const g=S.sigs[s.no];return `<tr><td>${esc(s.no)}</td><td>${esc(s.name)}</td>${vis.map(a=>`<td class="num">${a.rows[s.no]?fmt(a.rows[s.no].t):'-'}</td>`).join('')}<td>${g?`<img class="sigthumb" alt="서명" src="${esc(g.img)}">`:'<span class="muted">미서명</span>'}</td><td>${g?esc(stamp(g.at)):''}</td><td>${g?.op?`<span class="pill warn" title="${esc(g.op)}">${esc(g.op)}</span>`:''}</td><td>${g?`<button class="ghost" style="min-height:36px;padding:0 10px" data-unsign="${esc(s.no)}">서명 지우기</button>`:''}</td></tr>`}).join('');
+  $('#stHead').innerHTML=`<tr><th>번호</th><th>이름</th>${vis.map(a=>`<th class="num">${esc(a.name)}</th>`).join('')}<th>서명</th><th>일시</th><th></th></tr>`;
+  $('#stBody').innerHTML=S.students.map(s=>{const g=S.sigs[s.no];return `<tr><td>${esc(s.no)}</td><td>${esc(s.name)}</td>${vis.map(a=>`<td class="num">${a.rows[s.no]?fmt(a.rows[s.no].t):'-'}</td>`).join('')}<td>${g?`<img class="sigthumb" alt="서명" src="${esc(g.img)}">`:'<span class="muted">미서명</span>'}</td><td>${g?esc(stamp(g.at)):''}</td><td>${g?`<button class="ghost" style="min-height:36px;padding:0 10px" data-unsign="${esc(s.no)}">서명 지우기</button>`:''}</td></tr>`}).join('');
 }
 $('#stBody').addEventListener('click',async e=>{const no=e.target.closest('[data-unsign]')?.dataset.unsign;if(!no)return;if(await ask('서명 지우기',`${no}번의 서명을 지울까요? 되돌릴 수 없습니다.`)){delete S.sigs[no];save();renderStatus()}});
 
@@ -543,7 +537,7 @@ $('#cfYes').onclick=()=>openSign();
 $('#sgCancel').onclick=()=>{renderTiles();show('#scrList')};
 let seen={};
 function openSign(){
-  seen={};$('#sgWho').textContent=`${cur.no}번 ${cur.name}`;$('#sgOpinion').value='';$('#opBox').hidden=S.askOpinion===false;
+  seen={};$('#sgWho').textContent=`${cur.no}번 ${cur.name}`;
   const areas=S.areas.filter(a=>a.show&&a.rows[cur.no]);
   $('#sgAreas').innerHTML=areas.map(a=>{const r=a.rows[cur.no];const i=S.areas.indexOf(a);const np=a.pdf?.map?.[cur.no]?.length||0;const needView=a.kind==='essay'&&np>0;
     return `<div class="area"><div class="head"><h2>${esc(a.name)}</h2><div class="total">${fmt(r.t)}${a.max!=null?`<small> / ${fmt(a.max)}점</small>`:'<small>점</small>'}</div></div>
@@ -559,7 +553,7 @@ function updOk(){const cks=[...document.querySelectorAll('[data-ck]')];const all
   $('#sgWhy').textContent=!cks.length?'':!allChk?'모든 영역에 "확인했어요"를 표시해야 서명을 낼 수 있어요.':!pad.has?'서명란에 서명해 주세요.':''}
 $('#sgClear').onclick=()=>{pad.clear();updOk()};
 $('#sgOk').onclick=()=>{
-  S.sigs[cur.no]={img:pad.png(),at:Date.now(),op:$('#sgOpinion').value.trim()};saveNow();
+  S.sigs[cur.no]={img:pad.png(),at:Date.now(),op:''};saveNow();
   $('#dnWho').textContent=`${cur.no}번 ${cur.name}`;show('#scrDone');setTimeout(()=>{if(!$('#scrDone').hidden){renderTiles();show('#scrList')}},2600);
 };
 $('#scrDone').onclick=()=>{renderTiles();show('#scrList')};
@@ -638,8 +632,8 @@ $('#btnSigPdf').onclick=async()=>{
   }catch(e){msg('#expMsg','PDF를 만들지 못했습니다: '+(e.message||e),'err')}
 };
 $('#btnXlsx').onclick=async()=>{
-  const head=['번호','이름'];for(const a of S.areas){a.items.forEach(it=>head.push(a.name+' '+it.name));head.push(a.name+' 합계')}head.push('서명','서명 일시','학생 의견');
-  const aoa=[head];for(const s of S.students){const r=[Number(s.no),s.name];for(const a of S.areas){const x=a.rows[s.no];a.items.forEach((_,k)=>r.push(x?x.v[k]:''));r.push(x?x.t:'')}const g=S.sigs[s.no];r.push(g?'서명함':'미서명',g?new Date(g.at).toLocaleString('ko-KR'):'',g?.op||'');aoa.push(r)}
+  const head=['번호','이름'];for(const a of S.areas){a.items.forEach(it=>head.push(a.name+' '+it.name));head.push(a.name+' 합계')}head.push('서명','서명 일시');
+  const aoa=[head];for(const s of S.students){const r=[Number(s.no),s.name];for(const a of S.areas){const x=a.rows[s.no];a.items.forEach((_,k)=>r.push(x?x.v[k]:''));r.push(x?x.t:'')}const g=S.sigs[s.no];r.push(g?'서명함':'미서명',g?new Date(g.at).toLocaleString('ko-KR'):'');aoa.push(r)}
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'확인 결과');
   const out=XLSX.write(wb,{type:'array',bookType:'xlsx'});const ok=await saveFile(safe(S.title)+'_확인결과.xlsx',new Blob([out]));msg('#expMsg',ok?'결과 엑셀을 저장했습니다.':'저장을 취소했습니다.');
 };
