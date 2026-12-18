@@ -161,10 +161,11 @@ button.x{min-height:34px;width:34px;padding:0;border-color:var(--line)}
   <div class="brand" style="flex:1;min-width:240px"><div class="seal">확인</div><input id="tTitle" aria-label="확인부 이름" style="font-size:22px;font-weight:700;background:transparent;color:#fff;border-color:rgba(255,255,255,.25);width:100%"></div>
   <div class="row"><button class="ghost" id="btnHome" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)">목록</button><button class="seal-btn big" id="btnKiosk">학생 확인·서명 시작</button></div>
 </div></header>
+<nav class="scroll" style="position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)"><div class="wrap row" style="padding:8px 18px;flex-wrap:nowrap"><a class="pill" href="#c1">1 나이스 일람표</a><a class="pill" href="#c2">2 근거 자료</a><a class="pill" href="#statusCard">3 서명 현황</a><a class="pill" href="#exportCard">4 내려받기</a></div></nav>
 <main class="wrap">
   <div id="tMsg"></div>
 
-  <div class="card">
+  <div class="card" id="c1">
     <div class="row between"><h2>1. 나이스 일람표</h2><span class="muted small" id="neisInfo"></span></div>
     <div class="row between" style="margin-top:6px"><strong>비고란 위치</strong><span class="muted small">빨간 칸에 서명이 들어갑니다</span></div>
     <div class="row" style="margin:8px 0"><button class="ghost" id="pvPrev" aria-label="이전 쪽">‹</button><span id="pvLabel" class="muted small"></span><button class="ghost" id="pvNext" aria-label="다음 쪽">›</button></div>
@@ -185,13 +186,12 @@ button.x{min-height:34px;width:34px;padding:0;border-color:var(--line)}
     </details>
   </div>
 
-  <div class="card">
+  <div class="card" id="c2" style="border:2px solid var(--g2)">
     <h2>2. 근거 자료 <span class="muted small" style="font-weight:400">(학생이 점수를 확인할 때 함께 봅니다)</span></h2>
     <div class="grid2">
       <div>
-        <h3>점수표 (드럼 항목별 점수, 서술형 문항별 점수)</h3>
-        <p class="muted small">구글 시트에서 파일 → 다운로드 → Microsoft Excel(.xlsx)로 받은 파일을 고르세요.</p>
-        <label class="drop" id="xlsDrop"><strong>점수표(.xlsx) 고르기</strong><input type="file" id="xlsFile" accept=".xlsx,.xls,.csv" hidden></label>
+        <label class="drop" id="evDrop" style="padding:30px 14px"><strong>근거 자료 파일 고르기 (여러 개 한 번에 가능)</strong><span class="muted small">점수표 엑셀(.xlsx)과 빨간 펜 채점 PDF를 순서 상관없이 넣으세요. 끌어다 놓아도 됩니다.</span><input type="file" id="evFile" multiple accept=".xlsx,.xls,.csv,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+        <p class="muted small">점수표는 구글 시트에서 파일 → 다운로드 → Microsoft Excel(.xlsx)로 받으세요. 엑셀 없이 채점 PDF만 넣어도 답안지와 문항별 점수가 보입니다.</p>
         <div id="gsBox" hidden style="margin-top:10px">
           <label class="f">또는 구글 시트 주소 (Claude 안에서 열었을 때만)<input id="gsUrl" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
           <div class="row" style="margin-top:8px"><button id="btnGsTabs">탭 목록 불러오기</button></div>
@@ -332,7 +332,7 @@ async function saveNow(){
 }
 async function renderSaved(){
   const list=(await DB.get('list'))||[];$('#savedCard').hidden=!list.length;
-  $('#savedList').innerHTML=list.sort((a,b)=>b.updated-a.updated).map(x=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><div><strong>${esc(x.title)}</strong><div class="muted small">서명 ${x.done}/${x.total} · ${esc(stamp(x.updated))} 저장</div></div><button class="pri" data-open="${esc(x.id)}">열기</button></div>`).join('');
+  $('#savedList').innerHTML=list.sort((a,b)=>b.updated-a.updated).map(x=>`<div class="row between" style="padding:10px 0;border-bottom:1px solid var(--line)"><div><strong>${esc(x.title)}</strong><div class="muted small">서명 ${x.done}/${x.total} · ${esc(stamp(x.updated))} 저장</div></div><span class="row"><button class="ghost" data-rm="${esc(x.id)}">지우기</button><button class="pri" data-open="${esc(x.id)}">열기</button></span></div>`).join('');
 }
 async function openSaved(id){
   const st=await DB.get('st:'+id);if(!st){toast('저장된 내용을 찾지 못했습니다');return}if(!st.adj){toast('이전 버전에서 만든 확인부라 열 수 없습니다. 새로 만들어 주세요.');return}
@@ -341,7 +341,9 @@ async function openSaved(id){
   for(const a of S.areas)if(a.pdf){const b=await DB.get('pdf:'+S.id+':'+a.id);if(b)await loadPdf(a,b,false)}
   showTeacher();
 }
-$('#savedList').addEventListener('click',e=>{const id=e.target.closest('[data-open]')?.dataset.open;if(id)openSaved(id)});
+$('#savedList').addEventListener('click',async e=>{const id=e.target.closest('[data-open]')?.dataset.open;if(id){openSaved(id);return}
+  const r=e.target.closest('[data-rm]');if(!r)return;if(r.dataset.sure!=='1'){r.dataset.sure='1';r.textContent='정말 지우기';r.classList.add('seal-btn');return}
+  const rid=r.dataset.rm;const st=await DB.get('st:'+rid);await DB.del('st:'+rid);await DB.del('neis:'+rid);for(const ar of st?.areas||[])await DB.del('pdf:'+rid+':'+ar.id);await DB.set('list',((await DB.get('list'))||[]).filter(x=>x.id!==rid));renderSaved()});
 
 /* ---------- 화면 전환 ---------- */
 const SCR=['#scrStart','#scrTeacher','#scrList','#scrConfirm','#scrSign','#scrDone'];
@@ -545,7 +547,9 @@ async function runAuto(){
 const blank=(name)=>({id:'s'+Date.now().toString(36),title:name.replace(/\.pdf$/i,''),fileName:name,created:Date.now(),items:[],students:[],cols:{},heads:{},adj:{l:0,r:0,dy:0,pad:2},areas:[],sigs:{},pin:'',hideFlags:true,skipText:'',link:{}});
 async function newFromNeis(file){
   msg('#startMsg','일람표를 읽는 중입니다…');
-  try{const bytes=new Uint8Array(await file.arrayBuffer());await openNeis(bytes);S=blank(file.name);const ok=await runAuto();for(const k in pdfs)if(k!=='neis')delete pdfs[k];
+  try{const bytes=new Uint8Array(await file.arrayBuffer());let hash='';try{hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].slice(0,12).map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){hash='n'+bytes.length}
+    const list=(await DB.get('list'))||[];for(const x of list){const st=await DB.get('st:'+x.id);if(st&&st.neisHash===hash&&st.adj){msg('#startMsg','');await openSaved(x.id);toast('이미 올린 일람표라 저장된 확인부를 열었습니다');return}}
+    await openNeis(bytes);S=blank(file.name);S.neisHash=hash;const ok=await runAuto();for(const k in pdfs)if(k!=='neis')delete pdfs[k];
     await DB.set('neis:'+S.id,bytes);await saveNow();msg('#startMsg','');showTeacher();
     msg('#tMsg',ok?`학생 ${S.students.length}명, 평가 항목 ${S.items.length}개를 찾았습니다. 아래 미리보기에서 비고란 위치를 확인하세요.`:'비고란이나 학생 이름을 자동으로 찾지 못했습니다. 나이스에서 내려받은 PDF 원본인지 확인해 주세요.',ok?'':'warn');
   }catch(e){msg('#startMsg','PDF를 열지 못했습니다. 나이스에서 받은 PDF 원본인지 확인하세요. ('+(e.message||e)+')','err')}
@@ -641,8 +645,9 @@ function guessItem(a){const k=a.kind==='essay'?(a.name.replace(/^서술형 · /,
 function applyAreas(areas,label){
   const old=Object.fromEntries((S.areas||[]).map(a=>[a.id,a]));
   for(const a of areas){const o=old[a.id];if(o){a.pdf=o.pdf;a.name=o.name;a.show=o.show;a.ni=o.ni}if(a.ni==null)a.ni=guessItem(a)}
+  for(const o of Object.values(old))if(o.kind==='essay'&&o.pdfOnly&&o.pdf&&pdfs[o.id]){const t=bestArea(areas.filter(a=>!a.pdf),o.pdf.pages,o.pdf.name);if(t){t.pdf=o.pdf;pdfs[t.id]=pdfs[o.id];if(t.id!==o.id){delete pdfs[o.id];DB.set('pdf:'+S.id+':'+t.id,pdfs[t.id].bytes);DB.del('pdf:'+S.id+':'+o.id)}}else areas.push(o)}
   S.areas=areas;S.src=label;relink();
-  for(const a of areas)if(a.pdf&&pdfs[a.id])autoMap(a);
+  for(const a of areas)if(a.pdf&&pdfs[a.id]&&!a.pdfOnly)autoMap(a);
   save();renderTeacher();
   const un=S.students.filter(st=>!sheetNo(st));
   msg('#loadMsg',`근거 자료 ${areas.length}개를 가져왔습니다.`+(un.length?` 점수표에서 찾지 못한 학생: ${un.map(s=>noLabel(s.no)+s.name).join(', ')}`:' 일람표 학생 모두 연결되었습니다.'),un.length?'warn':'');
@@ -653,16 +658,23 @@ function setBook(b,label){book=b;book.label=label;const opts=['<option value="">
   $('#selEssay').value=essay||'';$('#selDrum').value=b.tabs.find(t=>t===cls)||b.tabs.find(t=>!/서술/.test(t))||'';
   $('#tabPick').hidden=false;msg('#loadMsg','탭을 확인하고 "이 탭으로 가져오기"를 누르세요.');}
 async function readXlsx(file){const wb=XLSX.read(new Uint8Array(await file.arrayBuffer()),{type:'array'});setBook({tabs:wb.SheetNames,async get(n){return XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''})}},'엑셀 '+file.name)}
-$('#xlsFile').onchange=e=>{const f=e.target.files[0];if(f)readXlsx(f).catch(err=>msg('#loadMsg','엑셀 파일을 읽지 못했습니다: '+err.message,'err'));e.target.value=''};
-dropify('#xlsDrop',f=>readXlsx(f));
-$('#btnLoadTabs').onclick=async()=>{
+async function addEvidence(files){
+  const list=[...files];const pdfsIn=list.filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');const xl=list.filter(f=>/\.(xlsx|xls|csv)$/i.test(f.name));const other=list.filter(f=>!pdfsIn.includes(f)&&!xl.includes(f));
+  if(other.length)msg('#loadMsg','엑셀(.xlsx)이나 PDF가 아닌 파일은 넣을 수 없습니다: '+other.map(f=>f.name).join(', '),'err');
+  for(const f of xl){try{await readXlsx(f);if(book){const d=$('#selDrum').value,e=$('#selEssay').value;if(d||e)await loadTabs()}}catch(err){msg('#loadMsg','엑셀 파일을 읽지 못했습니다: '+(err.message||err),'err')}}
+  for(const f of pdfsIn)await attachEvidencePdf(f);
+}
+$('#evFile').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)addEvidence(fs)};
+dropifyMulti('#evDrop',addEvidence);
+$('#btnLoadTabs').onclick=()=>loadTabs();
+async function loadTabs(){
   if(!book)return;try{const areas=[];const d=$('#selDrum').value,e=$('#selEssay').value;
     if(d)areas.push(parseDrum(await book.get(d),$('#drumName').value.trim()||'실기'));
     if(e)areas.push(...parseEssay(await book.get(e)));
     if(!areas.length)throw new Error('가져올 탭을 하나 이상 고르세요.');
     applyAreas(areas,book.label);
   }catch(err){msg('#loadMsg',err.message||String(err),'err')}
-};
+}
 /* 구글 시트 (Claude 안에서 열었을 때만) */
 const mcpP=window.claude?.use?window.claude.use('mcp').catch(()=>null):Promise.resolve(null);
 mcpP.then(m=>{if(m)$('#gsBox').hidden=false});
@@ -685,15 +697,16 @@ async function loadPdf(a,bytes,analyze){
   const pages=[];
   for(let i=1;i<=doc.numPages;i++){
     const pg=await doc.getPage(i);const vp=pg.getViewport({scale:1});const tc=await pg.getTextContent();
-    let total=null;const flags=[];
+    let total=null;const flags=[];const qs=[];
     for(const it of tc.items){
       const s=String(it.str||'').trim();if(!s)continue;
       const t=pdfjsLib.Util.transform(vp.transform,it.transform);const fh=Math.hypot(t[2],t[3])||10;
       const x=t[4]/vp.width,y=(t[5]-fh)/vp.height,w=(it.width||fh*s.length)/vp.width,h=fh*1.25/vp.height;
       if(/^\d{1,3}$/.test(s)&&x>.7&&y<.2&&total==null)total=Number(s);
+      const qm=s.match(/^(\d{1,3})\s*\/\s*(\d{1,3})(\s|$)/);if(qm)qs.push([+qm[1],+qm[2]]);
       if(/확인\s*필요/.test(s)){const k=s.search(/※?\s*확인\s*필요/);const cw=ch=>/[\x00-\x7f]/.test(ch)?.55:1;const tot=[...s].reduce((a,ch)=>a+cw(ch),0);const pre=[...s.slice(0,k)].reduce((a,ch)=>a+cw(ch),0);flags.push([x+w*pre/tot-.003,y-.004,w*(1-pre/tot)+.01,h+.01])}
     }
-    pages.push({total,flags});
+    pages.push({total,flags,qs});
   }
   a.pdf={name:a.pdf?.name||'',pages,map:{}};
 }
@@ -704,11 +717,43 @@ function autoMap(a){
   const nos=Object.keys(a.rows).sort((x,y)=>Number(x)-Number(y));
   a.pdf.map={};nos.forEach((no,k)=>{if(groups[k])a.pdf.map[no]=groups[k]});a.pdf.extra=groups.length-nos.length;
 }
-function mapCheck(a,no){const pg=a.pdf?.map?.[no];if(!pg||!pg.length)return{st:'none'};const t=a.pdf.pages[pg[0]]?.total;return{st:t===a.rows[no]?.t?'ok':'diff',t}}
+function mapCheck(a,no){const pg=a.pdf?.map?.[no];if(!pg||!pg.length)return{st:'none'};if(a.pdfOnly)return{st:'ok',t:a.pdf.pages[pg[0]]?.total};const t=a.pdf.pages[pg[0]]?.total;return{st:t===a.rows[no]?.t?'ok':'diff',t}}
 async function attachPdf(a,file){
   msg('#loadMsg','PDF를 읽는 중입니다… (큰 파일은 1분쯤 걸릴 수 있어요)');
   try{const bytes=new Uint8Array(await file.arrayBuffer());await loadPdf(a,bytes,true);a.pdf.name=file.name;autoMap(a);await DB.set('pdf:'+S.id+':'+a.id,bytes);save();msg('#loadMsg','');renderTeacher()}
   catch(e){msg('#loadMsg','PDF를 읽지 못했습니다: '+(e.message||e),'err')}
+}
+// PDF 첫 장 점수들과 점수표 소계가 가장 많이 맞는 서술형 영역 고르기 (같으면 파일 이름으로)
+function bestArea(areas,pages,fname){const tot=pages.filter(p=>p.total!=null).map(p=>p.total);let best=null,bs=-1;
+  for(const a of areas){if(a.kind!=='essay'||a.pdfOnly)continue;const ts=Object.keys(a.rows).sort((x,y)=>Number(x)-Number(y)).map(no=>a.rows[no].t);let m=0;ts.forEach((t,i)=>{if(tot[i]===t)m++});const sc=m*10+(pickArea([a],fname)?1:0)+(a.pdf?0:0.5);if(sc>bs){bs=sc;best=a}}return best}
+// 파일 이름으로 어느 서술형 영역의 PDF인지 고르기
+function pickArea(areas,fname){const n=norm(fname);let best=null,bs=0;for(const a of areas){if(a.kind!=='essay')continue;const words=norm(a.name.replace(/^서술형 · /,'')).split(/[·.,()]/).filter(w=>w.length>=2);let sc=0;for(const w of words)if(n.includes(w)||n.includes(w.slice(0,2)))sc++;if(sc>bs){bs=sc;best=a}}return best}
+async function attachEvidencePdf(file){
+  if(S.areas.some(x=>x.kind==='essay'&&!x.pdfOnly)){
+    msg('#loadMsg','PDF를 읽는 중입니다… (큰 파일은 1분쯤 걸릴 수 있어요)');
+    try{const bytes=new Uint8Array(await file.arrayBuffer());const tmp={id:'_tmp'};await loadPdf(tmp,bytes,true);const a=bestArea(S.areas,tmp.pdf.pages,file.name);
+      a.pdf={...tmp.pdf,name:file.name};pdfs[a.id]=pdfs._tmp;delete pdfs._tmp;autoMap(a);await DB.set('pdf:'+S.id+':'+a.id,bytes);save();msg('#loadMsg',`${file.name} → ${a.name}에 연결했습니다.`);renderTeacher()}
+    catch(e){msg('#loadMsg','PDF를 읽지 못했습니다: '+(e.message||e),'err')}
+    return}
+  // 점수표 없이 PDF만: PDF에서 학생별 문항 점수를 읽어 영역을 만든다
+  msg('#loadMsg','PDF를 읽는 중입니다… (큰 파일은 1분쯤 걸릴 수 있어요)');
+  try{
+    const n=norm(file.name);const nm=/삼현|줄풍류/.test(n)?'삼현육각·줄풍류':/판소리|창극/.test(n)?'판소리·창극':file.name.replace(/\.pdf$/i,'').replace(/^\d+-\d+_?/,'').replace(/_?채점$/,'');
+    const id='p'+Date.now().toString(36);const area={id,kind:'essay',pdfOnly:true,name:'서술형 · '+nm,show:true,items:[],max:null,rows:{},notes:{},pdf:null};
+    const bytes=new Uint8Array(await file.arrayBuffer());await loadPdf(area,bytes,true);area.pdf.name=file.name;
+    const P=area.pdf.pages;const starts=[];P.forEach((p,i)=>{if(p.total!=null)starts.push(i)});
+    const groups=starts.map((st,k)=>{const end=k+1<starts.length?starts[k+1]:P.length;const g=[];for(let i=st;i<end;i++)g.push(i);return g});
+    const studs=[...S.students].sort((x,y)=>(Number(String(x.no).replace(/\D/g,''))||0)-(Number(String(y.no).replace(/\D/g,''))||0));
+    let nq=0,qmax=null;
+    groups.forEach((g,k)=>{const st=studs[k];if(!st)return;const key=String(Number(String(st.no).replace(/\D/g,'').slice(-2))||k+1);
+      const v=[];for(const i of g){if(P[i].qs.length>8)continue;for(const [sc,mx] of P[i].qs){v.push(sc);qmax=qmax??mx}}
+      nq=Math.max(nq,v.length);area.rows[key]={name:st.name,v,t:P[g[0]].total};area.pdf.map[key]=g});
+    area.items=Array.from({length:nq},(_,i)=>({name:(i+1)+'번',max:qmax}));area.max=qmax?qmax*nq:null;area.pdf.extra=groups.length-studs.length;
+    for(const r of Object.values(area.rows))while(r.v.length<nq)r.v.push(null);
+    area.ni=guessItem(area);S.areas.push(area);await DB.set('pdf:'+S.id+':'+id,bytes);relink();save();
+    msg('#loadMsg',`${file.name}: 학생 ${Object.keys(area.rows).length}명 답안지를 일람표 순서대로 연결했습니다. 아래 "학생별 쪽 확인"에서 이름과 점수가 맞는지 확인하세요.`,groups.length!==studs.length?'warn':'');
+    renderTeacher();
+  }catch(e){msg('#loadMsg','PDF를 읽지 못했습니다: '+(e.message||e),'err')}
 }
 function rangeStr(arr){if(!arr.length)return'';const out=[];let s=arr[0],p=arr[0];for(const x of arr.slice(1).concat([null])){if(x===p+1){p=x;continue}out.push(s===p?String(s):s+'-'+p);s=p=x}return out.join(',')}
 function parseRange(str,max){const out=[];for(const part of String(str).split(/[,\s]+/)){const m=part.match(/^(\d+)(?:-(\d+))?$/);if(!m)continue;const a=+m[1],b=m[2]?+m[2]:a;for(let i=Math.min(a,b);i<=Math.max(a,b);i++)if(i>=1&&i<=max)out.push(i-1)}return out}
@@ -728,7 +773,8 @@ function renderTeacher(){
 }
 function renderAreas(){
   const ess=S.areas.filter(a=>a.kind==='essay');const lk=S.students.filter(st=>sheetNo(st)).length;
-  $('#evStatus').innerHTML=[S.areas.length?`<span class="pill">점수표 연결됨 (${esc(S.src||'')})</span>`:'<span class="pill warn">점수표 없음: 위에서 .xlsx를 올리세요</span>',
+  const sheetOK=S.areas.some(a=>!a.pdfOnly);
+  $('#evStatus').innerHTML=[sheetOK?`<span class="pill">점수표 연결됨 (${esc(S.src||'')})</span>`:'<span class="pill warn">점수표(드럼 점수) 없음: .xlsx를 넣으세요</span>',
     ess.length?`<span class="pill ${ess.every(a=>a.pdf&&pdfs[a.id])?'':'warn'}">채점 답안지 ${ess.filter(a=>a.pdf&&pdfs[a.id]).length}/${ess.length}개 연결</span>`:'',
     S.areas.length?`<span class="pill ${lk===S.students.length?'':'warn'}">일람표 학생 ${lk}/${S.students.length}명 연결</span>`:''].join('');
   $('#areasBox').innerHTML=S.areas.map((a,i)=>{
@@ -808,7 +854,7 @@ let cur=null;
 $('#btnKiosk').onclick=async()=>{if(!S.students.length){toast('일람표에서 학생을 찾지 못했습니다');return}
   const p=evidenceProblems();if(p.length&&!await ask('근거 자료 확인',p.join(' ')+' 이대로 시작하면 빠진 자료는 학생 화면에 나오지 않습니다. 그래도 시작할까요?'))return;
   saveNow();renderTiles();show('#scrList')};
-function evidenceProblems(){const out=[];if(!S.areas.length){out.push('2번 칸에서 점수표(.xlsx)를 아직 불러오지 않아 드럼 점수와 서술형 점수가 없습니다.');return out}
+function evidenceProblems(){const out=[];if(!S.areas.length){out.push('2번 칸에서 근거 자료(점수표 .xlsx, 채점 PDF)를 아직 넣지 않았습니다.');return out}if(!S.areas.some(a=>!a.pdfOnly))out.push('점수표(.xlsx)가 없어 드럼 항목별 점수가 보이지 않습니다.');
   const np=S.areas.filter(a=>a.kind==='essay'&&!(a.pdf&&pdfs[a.id]));if(np.length)out.push(`채점 답안지 PDF가 연결되지 않은 영역: ${np.map(a=>a.name).join(', ')}.`);
   const un=S.students.filter(st=>!sheetNo(st));if(un.length)out.push(`점수표와 연결되지 않은 학생 ${un.length}명: ${un.slice(0,8).map(s=>noLabel(s.no)+s.name).join(', ')}${un.length>8?' 등':''}.`);return out}
 function renderTiles(){
@@ -948,6 +994,7 @@ dropify('#pkgDrop',openPkg);
 $('#btnWipe').onclick=async()=>{if(!await ask('이 기기에서 지우기',`"${S.title}"의 일람표, 근거 자료, 서명을 이 기기에서 모두 지웁니다. 서명 들어간 일람표 PDF를 먼저 받아 두세요. 되돌릴 수 없습니다.`))return;
   await DB.del('st:'+S.id);await DB.del('neis:'+S.id);for(const a of S.areas)await DB.del('pdf:'+S.id+':'+a.id);const list=((await DB.get('list'))||[]).filter(x=>x.id!==S.id);await DB.set('list',list);S=null;N=null;for(const k in pdfs)delete pdfs[k];await renderSaved();show('#scrStart');toast('지웠습니다')};
 
+function dropifyMulti(el,fn){el=typeof el==='string'?$(el):el;['dragover','dragenter'].forEach(t=>el.addEventListener(t,e=>{e.preventDefault();el.classList.add('on')}));['dragleave','drop'].forEach(t=>el.addEventListener(t,()=>el.classList.remove('on')));el.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files;if(f.length)fn(f)})}
 function dropify(el,fn){el=typeof el==='string'?$(el):el;['dragover','dragenter'].forEach(t=>el.addEventListener(t,e=>{e.preventDefault();el.classList.add('on')}));['dragleave','drop'].forEach(t=>el.addEventListener(t,()=>el.classList.remove('on')));el.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)fn(f)})}
 
 renderSaved();
